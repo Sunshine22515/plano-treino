@@ -42,6 +42,11 @@
   color: var(--fundo);
 }
 
+#admin-plano .item {
+  flex-wrap: wrap;
+  padding-left: 4px;
+}
+
 .item-acoes {
   display: flex;
   flex: none;
@@ -57,17 +62,72 @@
   overflow-wrap: anywhere;
 }
 
-/* Setas de ordem: quadradas, do tamanho de um toque. */
-.botao-ordem {
+/* Alça de arrastar: os seis pontinhos à esquerda de cada exercício da planilha.
+   touch-action: none deixa o dedo arrastar a alça sem rolar a página. */
+.botao-arrastar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   width: 44px;
+  min-height: 48px;
+  margin-left: -8px;
   padding: 0;
-  border-color: var(--borda);
-  font-family: var(--fonte-numero);
-  font-size: 1.125rem;
+  border-color: transparent;
+  color: var(--texto-suave);
+  cursor: grab;
+  touch-action: none;
 }
 
-.botao-ordem:disabled {
-  opacity: 0.35;
+.botao-arrastar svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+.botao-arrastar:hover:not(:disabled) {
+  background: var(--superficie-clara);
+  color: var(--texto);
+}
+
+/* O navegador corrige a rolagem sozinho quando itens mudam de lugar ("scroll anchoring").
+   Na planilha isso fazia a linha arrastada escorregar até o fim, então fica desligado aqui. */
+#admin-plano,
+#admin-plano * {
+  overflow-anchor: none;
+}
+
+/* Enquanto arrasta: a linha segurada fica destacada e a página não seleciona texto. */
+.reordenando {
+  user-select: none;
+}
+
+.reordenando .botao-arrastar {
+  cursor: grabbing;
+}
+
+/* O exercício segurado "sai do papel": borda forte, sombra, um pouco maior e com a alça escura.
+   Os outros ficam mais apagados, para ficar claro qual está sendo movido e onde ele está. */
+#admin-plano .item.arrastando {
+  position: relative;
+  z-index: 2;
+  border-radius: var(--raio);
+  background: var(--superficie);
+  /* Um aro da cor do fundo e depois a borda forte: dá respiro sem mudar o tamanho da linha no meio do arraste. */
+  box-shadow:
+    0 0 0 8px var(--superficie),
+    0 0 0 11px var(--texto),
+    0 16px 32px rgb(0 0 0 / 30%);
+  transform: scale(1.02);
+}
+
+#admin-plano .item.arrastando .botao-arrastar {
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+
+.reordenando .item:not(.arrastando) {
+  opacity: 0.45;
 }
 
 .botao-discreto {

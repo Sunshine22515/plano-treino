@@ -8,6 +8,8 @@ let registros = [];
 let series = [];
 let notas = [];
 let notasAlvo = [];
+// Como cada exercício estava montado quando o admin o tirou da planilha do aluno escolhido.
+let configuracoesAlvo = [];
 let abaAtiva = 'treino';
 // Para onde o botão voltar leva ao sair das Configurações.
 let abaAntesDaConfig = 'treino';

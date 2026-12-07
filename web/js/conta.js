@@ -81,6 +81,7 @@ function limparDados() {
   seriesAlvo = [];
   notas = [];
   notasAlvo = [];
+  configuracoesAlvo = [];
   diaAtivo = null;
   exerciciosPersonalizados = [];
   fecharDescanso();

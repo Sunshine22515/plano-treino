@@ -102,25 +102,15 @@ function desenharPlanilhaAdmin() {
     linha.className = 'item';
     const nome = { exercicio: nomeExercicio(item.exercicio) };
 
-    // Setas para mudar a ordem em que o aluno vê os exercícios do dia.
-    const subir = document.createElement('button');
-    subir.type = 'button';
-    subir.className = 'botao-ordem';
-    subir.textContent = '↑';
-    subir.dataset.ordem = `${item.id}:subir`;
-    subir.disabled = indice === 0;
-    subir.setAttribute('aria-label', t('Subir {exercicio}', nome));
-    subir.addEventListener('click', () => moverExercicio(item, -1));
-
-    const descer = document.createElement('button');
-    descer.type = 'button';
-    descer.className = 'botao-ordem';
-    descer.textContent = '↓';
-    descer.dataset.ordem = `${item.id}:descer`;
-    descer.disabled = indice === doDia.length - 1;
-    descer.setAttribute('aria-label', t('Descer {exercicio}', nome));
-    descer.addEventListener('click', () => moverExercicio(item, 1));
-
+    // Alça para arrastar o exercício e mudar a ordem em que o aluno vê os exercícios do dia.
+    linha.dataset.id = String(item.id);
+    const alca = document.createElement('button');
+    alca.type = 'button';
+    alca.className = 'botao-arrastar';
+    alca.setAttribute('aria-label', t('Arrastar {exercicio} para mudar a ordem', nome));
+    alca.title = t('Arraste para mudar a ordem');
+    alca.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+    ligarArraste(alca, linha, item);
     const remover = document.createElement('button');
     remover.type = 'button';
     remover.textContent = t('Remover');
@@ -129,7 +119,7 @@ function desenharPlanilhaAdmin() {
 
     const acoes = document.createElement('div');
     acoes.className = 'item-acoes';
-    acoes.append(subir, descer, remover);
+    acoes.append(remover);
 
     const info = criarInfo(buscarExercicio(item.exercicio));
     // A nota que o aluno deixou neste exercício, para o admin acompanhar mudanças de técnica.
@@ -141,7 +131,7 @@ function desenharPlanilhaAdmin() {
       info.append(nota);
     }
 
-    linha.append(info, criarCamposAdmin(item), acoes);
+    linha.append(alca, info, criarCamposAdmin(item), acoes);
     return linha;
   }));
   adminVazio.hidden = doDia.length > 0 || !alvo;
@@ -156,43 +146,119 @@ function exerciciosDoDiaAdmin() {
     .sort((a, b) => a.posicao - b.posicao || a.id - b.id);
 }
 
-// Troca o exercício de lugar com o vizinho (direcao -1 sobe, 1 desce) e salva as posições que mudaram.
-function moverExercicio(item, direcao) {
+// Salva a ordem nova do dia: a posição de cada exercício vira o lugar dele na lista (0, 1, 2...).
+// Só vai ao banco quem mudou de lugar. Se algo falhar, recarrega do banco para a tela não mentir.
+function salvarOrdem(ordem, idEmFoco) {
   return umaPorVez(async () => {
-    const ordem = exerciciosDoDiaAdmin();
-    const de = ordem.findIndex(outro => outro.id === item.id);
-    const para = de + direcao;
-    if (de < 0 || para < 0 || para >= ordem.length) {
-      return;
-    }
-    [ordem[de], ordem[para]] = [ordem[para], ordem[de]];
-
-    // A posição de cada um vira o lugar dele na lista (0, 1, 2...). Só vai ao banco quem mudou.
     const mudaram = ordem
       .map((outro, posicao) => ({ outro, posicao }))
       .filter(({ outro, posicao }) => outro.posicao !== posicao);
-    const respostas = await Promise.all(mudaram.map(({ outro, posicao }) =>
-      cliente.from(TABELA_PLANO).update({ posicao }).eq('id', outro.id)
-    ));
-    const erro = respostas.find(resposta => resposta.error)?.error;
-    if (erro) {
-      mostrarAviso(mensagemDoErro(erro));
-      // Recarrega do banco, para a tela não mostrar uma ordem que não foi salva.
-      await carregarAlvo(alvoId);
-      return;
+    if (mudaram.length > 0) {
+      const respostas = await Promise.all(mudaram.map(({ outro, posicao }) =>
+        cliente.from(TABELA_PLANO).update({ posicao }).eq('id', outro.id)
+      ));
+      const erro = respostas.find(resposta => resposta.error)?.error;
+      if (erro) {
+        mostrarAviso(mensagemDoErro(erro));
+        await carregarAlvo(alvoId);
+        return;
+      }
+      mudaram.forEach(({ outro, posicao }) => {
+        outro.posicao = posicao;
+      });
+      mostrarAviso('');
     }
-    mudaram.forEach(({ outro, posicao }) => {
-      outro.posicao = posicao;
-    });
-    mostrarAviso('');
     desenharPlanilhaAdmin();
-    // O foco continua na seta do exercício que mudou de lugar, para dar vários toques seguidos.
-    const lado = direcao < 0 ? 'subir' : 'descer';
-    const seta = adminPlano.querySelector(`[data-ordem="${item.id}:${lado}"]`);
-    (seta && !seta.disabled ? seta : adminPlano.querySelector(`[data-ordem^="${item.id}:"]:not(:disabled)`))?.focus();
+    // O foco volta para a alça do exercício que mudou de lugar.
+    adminPlano.querySelector(`[data-id="${idEmFoco}"] .botao-arrastar`)?.focus();
   });
 }
 
+// Arrastar e soltar: segura a alça (dedo ou mouse), leva o exercício até o lugar e solta.
+// Pelo teclado, a alça também aceita as setas para cima e para baixo.
+function ligarArraste(alca, linha, item) {
+  alca.addEventListener('keydown', evento => {
+    const direcao = evento.key === 'ArrowUp' ? -1 : evento.key === 'ArrowDown' ? 1 : 0;
+    if (!direcao) {
+      return;
+    }
+    evento.preventDefault();
+    const ordem = exerciciosDoDiaAdmin();
+    const de = ordem.findIndex(outro => outro.id === item.id);
+    const para = de + direcao;
+    if (para < 0 || para >= ordem.length) {
+      return;
+    }
+    [ordem[de], ordem[para]] = [ordem[para], ordem[de]];
+    salvarOrdem(ordem, item.id);
+  });
+
+  alca.addEventListener('pointerdown', evento => {
+    if (evento.button !== 0 || ocupado) {
+      return;
+    }
+    evento.preventDefault();
+    alca.setPointerCapture(evento.pointerId);
+    linha.classList.add('arrastando');
+    adminPlano.classList.add('reordenando');
+    let ultimoY = evento.clientY;
+    let rolagem = 0;
+
+    // Perto da borda da tela, a página rola sozinha para dar para levar o exercício longe.
+    const rolar = () => {
+      const borda = 70;
+      const velocidade = ultimoY < borda ? -8 : ultimoY > window.innerHeight - borda ? 8 : 0;
+      if (velocidade) {
+        window.scrollBy(0, velocidade);
+        reposicionar();
+      }
+      rolagem = requestAnimationFrame(rolar);
+    };
+
+    // Os vizinhos pulam para o outro lado da linha arrastada quando o dedo passa do meio deles.
+    // A linha arrastada nunca sai da página: se saísse, o navegador soltaria o dedo no meio do arraste.
+    const meio = outro => {
+      const caixa = outro.getBoundingClientRect();
+      return caixa.top + caixa.height / 2;
+    };
+    const reposicionar = () => {
+      let anterior = linha.previousElementSibling;
+      while (anterior && ultimoY < meio(anterior)) {
+        linha.after(anterior);
+        anterior = linha.previousElementSibling;
+      }
+      let proximo = linha.nextElementSibling;
+      while (proximo && ultimoY > meio(proximo)) {
+        linha.before(proximo);
+        proximo = linha.nextElementSibling;
+      }
+    };
+
+    const mover = movimento => {
+      ultimoY = movimento.clientY;
+      reposicionar();
+    };
+
+    const soltar = () => {
+      cancelAnimationFrame(rolagem);
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+      window.removeEventListener('pointercancel', soltar);
+      linha.classList.remove('arrastando');
+      adminPlano.classList.remove('reordenando');
+      // A ordem nova é a ordem em que as linhas ficaram na tela.
+      const porId = new Map(exerciciosDoDiaAdmin().map(outro => [String(outro.id), outro]));
+      const ordem = [...adminPlano.children].map(outro => porId.get(outro.dataset.id)).filter(Boolean);
+      salvarOrdem(ordem, item.id);
+    };
+
+    // Os eventos são ouvidos na janela toda, para o arraste não se perder se o dedo sair da alça.
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+    window.addEventListener('pointercancel', soltar);
+    rolagem = requestAnimationFrame(rolar);
+  });
+}
 function estaNoDia(nome) {
   return planilhaAlvo.some(item => item.dia_semana === diaAdmin && item.exercicio === nome);
 }
@@ -256,6 +322,7 @@ function desenharCatalogo() {
 
 function alternarExercicio(nome) {
   return umaPorVez(async () => {
+    let mensagem = '';
     const existente = planilhaAlvo.find(item => item.dia_semana === diaAdmin && item.exercicio === nome);
     if (existente) {
       const { error } = await cliente.from(TABELA_PLANO).delete().eq('id', existente.id);
@@ -264,21 +331,26 @@ function alternarExercicio(nome) {
         return;
       }
       planilhaAlvo = planilhaAlvo.filter(item => item.id !== existente.id);
+      // O banco guarda a configuração ao apagar a linha; aqui a cópia local acompanha, sem recarregar.
+      const { series, repeticoes, rir, descanso } = existente;
+      configuracoesAlvo = [
+        ...configuracoesAlvo.filter(config => config.exercicio !== nome),
+        { exercicio: nome, series, repeticoes, rir, descanso }
+      ];
+      mensagem = '';
     } else {
       const posicao = planilhaAlvo
         .filter(item => item.dia_semana === diaAdmin)
         .reduce((maior, item) => Math.max(maior, item.posicao + 1), 0);
+      // Se esse exercício já esteve na planilha do aluno, volta como estava montado.
+      // Senão, entra com os padrões que o admin escolhe nas Configurações.
+      const guardada = configuracoesAlvo.find(config => config.exercicio === nome);
+      const montagem = guardada
+        ? { series: guardada.series, repeticoes: guardada.repeticoes, rir: guardada.rir, descanso: guardada.descanso }
+        : { series: lerPreferencia('seriesPadrao'), repeticoes: lerPreferencia('repeticoesPadrao') };
       const { data, error } = await cliente
         .from(TABELA_PLANO)
-        .insert({
-          user_id: alvoId,
-          dia_semana: diaAdmin,
-          exercicio: nome,
-          // O admin escolhe esses padrões nas Configurações.
-          series: lerPreferencia('seriesPadrao'),
-          repeticoes: lerPreferencia('repeticoesPadrao'),
-          posicao
-        })
+        .insert({ user_id: alvoId, dia_semana: diaAdmin, exercicio: nome, ...montagem, posicao })
         .select()
         .single();
       if (error) {
@@ -286,8 +358,11 @@ function alternarExercicio(nome) {
         return;
       }
       planilhaAlvo = [...planilhaAlvo, data];
+      mensagem = guardada
+        ? t('"{exercicio}" voltou como estava: séries, reps, RIR e descanso de antes.', { exercicio: nomeExercicio(nome) })
+        : '';
     }
-    mostrarAviso('');
+    mostrarAviso(mensagem);
     desenharPlanilhaAdmin();
     atualizarBotoesCatalogo();
   });
@@ -313,10 +388,11 @@ function desenharGrupos() {
 
 async function carregarAlvo(id) {
   alvoId = id;
-  const [plano, historico, notasDoAluno] = await Promise.all([
+  const [plano, historico, notasDoAluno, configuracoes] = await Promise.all([
     cliente.from(TABELA_PLANO).select('*').eq('user_id', id).order('posicao'),
     cliente.from(TABELA_SERIES).select('*').eq('user_id', id),
-    cliente.from(TABELA_NOTAS).select('*').eq('user_id', id)
+    cliente.from(TABELA_NOTAS).select('*').eq('user_id', id),
+    cliente.from(TABELA_CONFIGURACOES).select('*').eq('user_id', id)
   ]);
   // O admin pode ter escolhido outro usuário enquanto os dados vinham do servidor.
   if (alvoId !== id) {
@@ -333,6 +409,8 @@ async function carregarAlvo(id) {
   }
   // As notas são só para o admin ler; se não carregarem, a planilha abre do mesmo jeito.
   notasAlvo = notasDoAluno.error ? [] : notasDoAluno.data;
+  // Sem a tabela (migração 011 ainda não rodada), os exercícios voltam com o padrão, como antes.
+  configuracoesAlvo = configuracoes.error ? [] : configuracoes.data;
   desenharPlanilhaAdmin();
   atualizarBotoesCatalogo();
 }
