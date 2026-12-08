@@ -36,6 +36,13 @@ jobs:
       - name: Criar o projeto Android
         run: npx cap add android
 
+      # Ícone e tela de abertura do app, gerados a partir de assets/logo.png (o halter do logo) sobre fundo preto.
+      - name: Gerar o ícone e a tela de abertura
+        run: >-
+          npx capacitor-assets generate --android --assetPath assets
+          --iconBackgroundColor '#0c0c0e' --iconBackgroundColorDark '#0c0c0e'
+          --splashBackgroundColor '#0c0c0e' --splashBackgroundColorDark '#0c0c0e'
+
       - name: Compilar o .apk
         working-directory: android
         run: ./gradlew assembleDebug

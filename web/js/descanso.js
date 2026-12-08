@@ -12,6 +12,8 @@ function iniciarDescanso(item) {
   }
   descansoExercicio.textContent = nomeExercicio(item.exercicio);
   fimDoDescanso = Date.now() + item.descanso * 1000;
+  // Na primeira vez, o celular pergunta se o app pode mandar notificações (para avisar com o app fechado).
+  pedirPermissaoDeAviso();
   barraDescanso.hidden = false;
   barraDescanso.classList.remove('terminou');
   document.body.classList.add('com-descanso');
@@ -43,6 +45,7 @@ function terminarDescanso() {
 }
 
 function fecharDescanso() {
+  cancelarAvisoDescanso();
   clearInterval(relogioDescanso);
   relogioDescanso = null;
   fimDoDescanso = null;
@@ -71,7 +74,7 @@ function tocarBipe() {
 function criarBotaoDescanso(item) {
   const botao = document.createElement('button');
   botao.type = 'button';
-  botao.className = 'botao-demonstracao';
+  botao.className = 'botao-demonstracao botao-timer';
   botao.setAttribute('aria-label', t('Começar o descanso de {tempo} de {exercicio}', {
     tempo: formatarTempo(item.descanso),
     exercicio: nomeExercicio(item.exercicio)
@@ -91,9 +94,64 @@ botaoMaisDescanso.addEventListener('click', () => {
 
 botaoPularDescanso.addEventListener('click', fecharDescanso);
 
-// Ao voltar para o app, a contagem é corrigida na hora, sem esperar o próximo tique.
+// --- Aviso com o app fechado ---
+// No .apk, quando o aluno sai do app com o descanso contando, o celular agenda uma notificação para a hora
+// de terminar. Ao voltar para o app, ela é cancelada, porque o próprio app já avisa na tela.
+// No navegador não existe esse plugin, e tudo isto simplesmente não faz nada.
+
+const notificacoes = window.Capacitor?.Plugins?.LocalNotifications;
+const ID_AVISO_DESCANSO = 7301;
+
+async function pedirPermissaoDeAviso() {
+  if (!notificacoes) {
+    return false;
+  }
+  try {
+    let permissao = await notificacoes.checkPermissions();
+    if (permissao.display !== 'granted') {
+      permissao = await notificacoes.requestPermissions();
+    }
+    return permissao.display === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+async function agendarAvisoDescanso() {
+  if (!notificacoes || fimDoDescanso === null || fimDoDescanso <= Date.now()) {
+    return;
+  }
+  try {
+    await notificacoes.schedule({
+      notifications: [{
+        id: ID_AVISO_DESCANSO,
+        title: t('Descanso terminou'),
+        body: t('Hora do próximo set de {exercicio}.', { exercicio: descansoExercicio.textContent }),
+        schedule: { at: new Date(fimDoDescanso), allowWhileIdle: true }
+      }]
+    });
+  } catch {
+    // Sem permissão ou sem o plugin: o aviso na tela continua funcionando ao voltar para o app.
+  }
+}
+
+async function cancelarAvisoDescanso() {
+  if (!notificacoes) {
+    return;
+  }
+  try {
+    await notificacoes.cancel({ notifications: [{ id: ID_AVISO_DESCANSO }] });
+  } catch {
+    // Nada agendado.
+  }
+}
+
+// Ao sair do app, agenda o aviso; ao voltar, cancela e corrige a contagem na hora.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
+  if (document.hidden) {
+    agendarAvisoDescanso();
+  } else {
+    cancelarAvisoDescanso();
     atualizarDescanso();
   }
 });

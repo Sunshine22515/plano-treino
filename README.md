@@ -48,14 +48,18 @@ web/                     O app em si (é o que vai para dentro do .apk)
     elementos.js         Elementos da página
     estado.js            Dados que mudam com o uso
     utilidades.js        Funções usadas por várias telas
-    descanso.js          Timer de descanso entre os sets
+    descanso.js          Timer de descanso entre os sets (e o aviso com o app fechado)
+    offline.js           Cópia do treino e fila de sets para usar sem internet
+    progressao.js        Recordes pessoais e sugestão de subir a carga
     treino.js            Aba Treino
     perfil.js            Aba Perfil
     admin.js             Aba Admin
+    atalhos.js           Admin: copiar treinos, modelos e painel dos alunos
     conta.js             Login, cadastro, sessão e troca de telas
     configuracoes.js     Tela de Configurações
     navegacao.js         Botão voltar do celular
     iniciar.js           Liga o menu e inicia o app
+assets/                  Logo do ícone e da tela de abertura do .apk
 supabase/
   migrations/            SQL do banco, para rodar na ordem dos números
   functions/             Funções do servidor: entrar e cadastrar

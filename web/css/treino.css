@@ -557,3 +557,89 @@ body.com-descanso {
   font-size: 0.75rem;
   color: var(--texto-suave);
 }
+
+/* Sugestão de subir a carga, logo acima da tabela de sets. */
+.sugestao-carga {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: var(--raio);
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Sets anotados sem internet esperando para ir ao banco. */
+.aviso-fila {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px dashed var(--borda);
+  border-radius: var(--raio);
+  font-size: 0.875rem;
+  color: var(--texto-suave);
+}
+/* Setas para andar pelas semanas, dos dois lados do "Semana 3". */
+.semana-navegar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -10px;
+}
+
+.semana-navegar .titulo-pagina {
+  margin-bottom: 0;
+}
+
+.botao-semana {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--sobre-bloco-forte);
+}
+
+.botao-semana:hover:not(:disabled) {
+  background: rgb(255 255 255 / 12%);
+}
+
+.botao-semana svg {
+  width: 26px;
+  height: 26px;
+}
+
+.semana-andamento {
+  margin-top: 6px;
+}
+
+/* Consultando uma semana antiga: o bloco fica em contorno, para não parecer a semana de agora. */
+#semana-cartao.consultando .semana-topo {
+  border: 2px dashed var(--sobre-bloco-suave);
+}
+
+.dia-botao.consulta {
+  border-style: dashed;
+}
+
+.tabela-series input:read-only {
+  border-bottom-style: dotted;
+}
+/* Bi-set: os exercícios ligados ganham uma barra grossa à esquerda, que continua de um cartão para o outro. */
+.lista-cartoes .item.em-biset {
+  padding-left: 14px;
+  border-left: 4px solid var(--texto);
+}
+
+.lista-cartoes .item.em-biset:not(.biset-fim) {
+  padding-bottom: 12px;
+}
+
+.biset-aviso {
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}

@@ -155,3 +155,144 @@
   border-color: var(--perigo);
   color: var(--perigo);
 }
+
+.item-sugestao {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+/* Painel "Seus alunos": ocupa a largura toda, acima das duas colunas do Admin. */
+.painel-alunos {
+  grid-column: 1 / -1;
+}
+
+.lista-alunos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aluno-botao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 12px;
+  border-color: var(--borda);
+  text-align: left;
+  font-weight: 400;
+}
+
+.aluno-botao.escolhido {
+  border: 2px solid var(--texto);
+}
+
+.aluno-nome {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-family: var(--fonte-titulo);
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.aluno-detalhe {
+  font-family: var(--fonte-texto);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-style: normal;
+  color: var(--texto-suave);
+}
+
+/* Parado há uma semana ou mais: o texto fica sublinhado e forte, sem depender de cor. */
+.aluno-botao.parado .aluno-detalhe {
+  color: var(--texto);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.aluno-recordes {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* Atalhos da planilha, fechados até o admin abrir. */
+.atalhos-planilha {
+  margin-top: 16px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+
+.atalhos-planilha summary {
+  min-height: 48px;
+  padding: 12px 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.atalhos-planilha[open] summary {
+  border-bottom: 1px solid var(--linha);
+}
+
+.atalho {
+  padding: 12px 16px 0;
+}
+
+.atalho-linha {
+  display: flex;
+  gap: 8px;
+}
+
+.atalho-linha .busca {
+  flex: 1;
+  min-width: 0;
+}
+
+.atalho-linha button {
+  flex: none;
+}
+
+.atalhos-planilha .nota-tabela {
+  padding: 8px 16px 14px;
+}
+/* Admin: a caixinha de bi-set ao lado do Remover, e a barra lateral quando ligada. */
+.opcao-biset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.opcao-biset input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--acento);
+}
+
+#admin-plano .item.em-biset {
+  border-left: 4px solid var(--texto);
+}

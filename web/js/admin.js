@@ -119,9 +119,41 @@ function desenharPlanilhaAdmin() {
 
     const acoes = document.createElement('div');
     acoes.className = 'item-acoes';
+    // Bi-set: liga este exercício ao de cima, para o aluno fazer os dois em sequência, sem descanso entre eles.
+    // Só existe depois da migração 012 (coluna junto_com_anterior).
+    if (indice > 0 && 'junto_com_anterior' in item) {
+      const biset = document.createElement('label');
+      biset.className = 'opcao-biset';
+      const caixa = document.createElement('input');
+      caixa.type = 'checkbox';
+      caixa.checked = Boolean(item.junto_com_anterior);
+      caixa.addEventListener('change', () => umaPorVez(async () => {
+        const { error } = await cliente.from(TABELA_PLANO).update({ junto_com_anterior: caixa.checked }).eq('id', item.id);
+        if (error) {
+          caixa.checked = !caixa.checked;
+          mostrarAviso(mensagemDoErro(error));
+          return;
+        }
+        item.junto_com_anterior = caixa.checked;
+        mostrarAviso('');
+        linha.classList.toggle('em-biset', caixa.checked);
+      }));
+      biset.append(caixa, t('Bi-set com o de cima'));
+      acoes.prepend(biset);
+      linha.classList.toggle('em-biset', caixa.checked);
+    }
     acoes.append(remover);
 
     const info = criarInfo(buscarExercicio(item.exercicio));
+    const sugestao = sugestaoDeProgressao(item, seriesAlvo, alvo?.semana_atual ?? 1);
+    if (sugestao) {
+      const etiqueta = document.createElement('span');
+      etiqueta.className = 'item-sugestao';
+      etiqueta.textContent = t('Pronto para subir: de {carga} para {sugerida} kg', {
+        carga: formatarCargaCampo(sugestao.carga), sugerida: formatarCargaCampo(sugestao.sugerida)
+      });
+      info.append(etiqueta);
+    }
     // A nota que o aluno deixou neste exercício, para o admin acompanhar mudanças de técnica.
     const notaDoAluno = notasAlvo.find(nota => nota.plano_id === item.id)?.texto;
     if (notaDoAluno) {
@@ -137,6 +169,7 @@ function desenharPlanilhaAdmin() {
   adminVazio.hidden = doDia.length > 0 || !alvo;
 
   desenharTabelaProgresso(adminProgresso, adminProgressoVazio, seriesAlvo);
+  preencherAtalhos();
 }
 
 // Os exercícios do dia escolhido, na ordem em que o aluno vê.
@@ -454,13 +487,14 @@ function preencherGruposDoCadastro() {
 }
 
 async function carregarAdmin() {
-  await carregarPersonalizados();
+  await Promise.all([carregarPersonalizados(), carregarModelos()]);
   const { data, error } = await cliente.rpc('listar_usuarios');
   if (error) {
     mostrarAviso(mensagemDoErro(error));
     return;
   }
   usuariosAdmin = data;
+  carregarPainelAlunos();
   const manterAlvo = usuariosAdmin.some(pessoa => pessoa.user_id === alvoId);
   adminUsuario.replaceChildren(...usuariosAdmin.map(pessoa => {
     const opcao = document.createElement('option');

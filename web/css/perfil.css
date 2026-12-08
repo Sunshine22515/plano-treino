@@ -227,3 +227,78 @@
 .perfil-resumo .nota-tabela {
   margin-top: 8px;
 }
+
+/* Gráfico de evolução: uma linha só, na cor do texto. Grade e eixos apagados; o último ponto leva o valor. */
+.grafico-evolucao {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 10px 0 4px;
+  overflow: visible;
+}
+
+.grafico-grade {
+  stroke: var(--linha);
+  stroke-width: 1;
+}
+
+.grafico-eixo {
+  fill: var(--texto-suave);
+  font-family: var(--fonte-texto);
+  font-size: 11px;
+}
+
+.grafico-eixo.meio {
+  text-anchor: middle;
+}
+
+.grafico-linha {
+  fill: none;
+  stroke: var(--texto);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.grafico-marca {
+  fill: var(--superficie);
+  stroke: var(--texto);
+  stroke-width: 2;
+}
+
+.grafico-marca.ultimo {
+  fill: var(--texto);
+}
+
+.grafico-alvo {
+  fill: transparent;
+}
+
+.grafico-valor {
+  fill: var(--texto);
+  font-family: var(--fonte-texto);
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0;
+}
+
+/* O valor do ponto aparece ao passar o mouse, ao tocar ou com o foco do teclado; o último fica sempre. */
+.grafico-valor.fixo,
+.grafico-ponto:hover .grafico-valor,
+.grafico-ponto:focus .grafico-valor {
+  opacity: 1;
+}
+
+.grafico-ponto:focus {
+  outline: none;
+}
+
+.grafico-ponto:focus .grafico-marca {
+  stroke-width: 3;
+}
+
+.recorde-exercicio {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}

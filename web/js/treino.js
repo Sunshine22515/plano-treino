@@ -16,9 +16,10 @@ function buscarSeriesAnteriores(item) {
   return (doMesmoDia.length > 0 ? doMesmoDia : daSemana).sort((a, b) => a.serie - b.serie);
 }
 
+// O set daquele número na semana que está na tela (a atual, ou a antiga que o aluno está consultando).
 function buscarSerieAtual(item, numero) {
   return series.find(serie =>
-    serie.semana === perfil.semana_atual &&
+    serie.semana === semanaExibida() &&
     serie.dia_semana === item.dia_semana &&
     serie.exercicio === item.exercicio &&
     serie.serie === numero
@@ -68,33 +69,101 @@ async function salvarSerie(item, numero, campos, situacao) {
     dados.repeticoes = Math.round(dados.repeticoes);
   }
 
+  // O recorde é comparado com tudo o que já estava salvo antes deste set.
+  const recordeAntes = maiorCarga(item.exercicio, chaveDaSerie(dados));
+
   situacao.textContent = t('Salvando...');
-  const { data, error } = await cliente
-    .from(TABELA_SERIES)
-    .upsert(dados, { onConflict: 'user_id,semana,dia_semana,exercicio,serie' })
-    .select()
-    .single();
-  if (error) {
+  let resposta = { data: null, error: { message: 'Failed to fetch' } };
+  if (navigator.onLine) {
+    try {
+      resposta = await cliente
+        .from(TABELA_SERIES)
+        .upsert(dados, { onConflict: 'user_id,semana,dia_semana,exercicio,serie' })
+        .select()
+        .single();
+    } catch (erro) {
+      resposta = { data: null, error: erro };
+    }
+  }
+  const { error } = resposta;
+  let data = resposta.data;
+  if (error && !eErroDeRede(error)) {
     situacao.textContent = '';
     mostrarAviso(mensagemDoErro(error));
     return;
   }
+  // Sem internet: o set fica guardado no celular e vai para o banco quando a conexão voltar.
+  const semInternet = Boolean(error);
+  if (semInternet) {
+    colocarNaFila(dados);
+    data = { ...dados, id: `fila:${chaveDaSerie(dados)}` };
+  }
 
-  series = [...series.filter(serie => serie.id !== data.id), data];
-  mostrarAviso('');
+  series = [...series.filter(serie => chaveDaSerie(serie) !== chaveDaSerie(data)), data];
+  guardarCopia();
   // Mostra no campo o valor que realmente foi guardado, já arredondado.
   campos.carga.value = formatarCargaCampo(data.carga);
   campos.repeticoes.value = data.repeticoes === null ? '' : String(data.repeticoes);
-  mostrarSalvo(situacao);
+  if (semInternet) {
+    situacao.textContent = t('Salvo no celular');
+    setTimeout(() => {
+      situacao.textContent = '';
+    }, TEMPO_SALVO_MS);
+  } else {
+    mostrarSalvo(situacao);
+  }
+  mostrarAviso(avisoDeRecorde(item, data, recordeAntes));
   atualizarResumo();
   desenharProgresso();
   // O timer de descanso não começa sozinho: só quando o aluno toca no botão do tempo.
 }
 
+// --- Semanas anteriores ---
+// As setas do topo andam pelas semanas já feitas. Uma semana antiga é só para consulta: mostra o que foi
+// anotado em cada dia, sem deixar mudar nada. A planilha de hoje pode ser diferente da daquela semana,
+// por isso os exercícios vêm do que foi anotado, e não da planilha.
+
+function semanaExibida() {
+  return semanaVista ?? perfil?.semana_atual ?? 1;
+}
+
+function emConsulta() {
+  return semanaVista !== null;
+}
+
+function exerciciosDaSemanaVista(numeroDoDia) {
+  const porNome = new Map();
+  series
+    .filter(serie => serie.semana === semanaVista && serie.dia_semana === numeroDoDia && temValores(serie))
+    .forEach(serie => porNome.set(serie.exercicio, Math.max(porNome.get(serie.exercicio) ?? 0, serie.serie)));
+  return [...porNome.entries()]
+    .map(([exercicio, total]) => {
+      const doPlano = planilha.find(item => item.exercicio === exercicio && item.dia_semana === numeroDoDia);
+      return {
+        id: null, dia_semana: numeroDoDia, exercicio, series: total,
+        repeticoes: doPlano?.repeticoes ?? '', rir: null, descanso: null, posicao: doPlano?.posicao ?? 999
+      };
+    })
+    .sort((a, b) => a.posicao - b.posicao);
+}
+
+function irParaSemana(numero) {
+  semanaVista = numero === null || numero >= (perfil?.semana_atual ?? 1) ? null : Math.max(1, numero);
+  diaAtivo = null;
+  desenharTreino();
+  window.scrollTo(0, 0);
+}
+
+botaoSemanaAnterior.addEventListener('click', () => irParaSemana(semanaExibida() - 1));
+botaoSemanaSeguinte.addEventListener('click', () => irParaSemana(semanaExibida() + 1));
+
 // --- Dias da semana ---
 
-// Os dias que têm treino na planilha, na ordem da semana (segunda primeiro).
+// Os dias que têm treino na planilha (ou, numa semana antiga, algo anotado), na ordem da semana.
 function diasComTreino() {
+  if (emConsulta()) {
+    return DIAS.filter(dia => exerciciosDaSemanaVista(dia.numero).length > 0);
+  }
   return DIAS.filter(dia => planilha.some(item => item.dia_semana === dia.numero));
 }
 
@@ -115,6 +184,13 @@ function exerciciosFeitos(numeroDoDia) {
 // Embaixo do "Semana 3": uma frase ("2 de 4 dias feitos") e uma bolinha por dia de treino, cheia quando o dia acabou.
 function atualizarResumo() {
   const dias = diasComTreino();
+  if (emConsulta()) {
+    resumoFeitos.textContent = dias.length > 0
+      ? t('Semana já feita, só para consulta: {n} com treino anotado.', { n: plural(dias.length, t('dia'), t('dias')) })
+      : t('Nada anotado nesta semana.');
+    pontosSemana.replaceChildren();
+    return;
+  }
   const completos = dias.map(dia => {
     const { feitos, total } = exerciciosFeitos(dia.numero);
     return feitos === total;
@@ -133,8 +209,27 @@ function atualizarResumo() {
 // Os 7 dias da semana. Dia de treino é um botão forte que abre o treino; dia sem treino é uma linha apagada.
 function desenharListaDias() {
   diasTreino.replaceChildren(...DIAS.map(dia => {
-    const { feitos, total } = exerciciosFeitos(dia.numero);
+    const consulta = emConsulta();
+    const { feitos, total } = consulta
+      ? { feitos: 0, total: exerciciosDaSemanaVista(dia.numero).length }
+      : exerciciosFeitos(dia.numero);
     const linha = document.createElement('li');
+
+    if (consulta && total > 0) {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'dia-botao consulta';
+      botao.addEventListener('click', () => abrirDia(dia.numero));
+      const nome = document.createElement('span');
+      nome.className = 'dia-nome';
+      nome.textContent = dia.completo;
+      const detalhe = document.createElement('span');
+      detalhe.className = 'dia-detalhe';
+      detalhe.textContent = quantosExercicios(total);
+      botao.append(nome, detalhe);
+      linha.append(botao);
+      return linha;
+    }
 
     if (total === 0) {
       const descanso = document.createElement('div');
@@ -144,7 +239,7 @@ function desenharListaDias() {
       nome.textContent = dia.completo;
       const detalhe = document.createElement('span');
       detalhe.className = 'dia-detalhe';
-      detalhe.textContent = t('descanso');
+      detalhe.textContent = consulta ? t('nada anotado') : t('descanso');
       descanso.append(nome, detalhe);
       linha.append(descanso);
       return linha;
@@ -211,15 +306,23 @@ function criarTabelaSeries(item, anteriores, situacao) {
     const descricao = { n: numero, exercicio: nomeExercicio(item.exercicio) };
     const carga = criarEntrada(formatarCargaCampo(atual?.carga), 'decimal', t('Carga do set {n} de {exercicio}', descricao));
     const repeticoes = criarEntrada(atual?.repeticoes, 'numeric', t('Repetições do set {n} de {exercicio}', descricao));
-    // O valor da semana anterior fica visível no campo vazio, se a pessoa não desligou isso nas Configurações.
-    if (lerPreferencia('mostrarAnterior')) {
+    // Numa semana antiga os campos só mostram o que foi anotado: não dá para mudar.
+    if (emConsulta()) {
+      carga.readOnly = true;
+      repeticoes.readOnly = true;
+    } else if (lerPreferencia('mostrarAnterior')) {
+      // O valor da semana anterior fica visível no campo vazio, se a pessoa não desligou isso nas Configurações.
       carga.placeholder = formatarCargaCampo(anterior?.carga);
       repeticoes.placeholder = anterior?.repeticoes === null || anterior?.repeticoes === undefined ? '' : String(anterior.repeticoes);
     }
 
     const campos = { carga, repeticoes };
     Object.values(campos).forEach(campo => {
-      campo.addEventListener('change', () => salvarSerie(item, numero, campos, situacao));
+      campo.addEventListener('change', () => {
+        if (!emConsulta()) {
+          salvarSerie(item, numero, campos, situacao);
+        }
+      });
     });
 
     const linha = corpo.insertRow();
@@ -397,6 +500,20 @@ function criarCartaoTreino(item) {
 
   // Linha do RIR com os botões do exercício: nota, timer (se o admin definiu descanso) e execução (se tem fotos).
   const temFotos = fotosDaDemonstracao(item.exercicio).length > 0 && lerPreferencia('mostrarExecucao');
+  // Numa semana antiga só se consulta: sem nota, timer, sugestão nem dica, apenas o que foi feito.
+  if (emConsulta()) {
+    if (temFotos) {
+      const botoes = document.createElement('div');
+      botoes.className = 'exercicio-linha';
+      const grupo = document.createElement('div');
+      grupo.className = 'exercicio-botoes';
+      grupo.append(criarBotaoDemonstracao(item.exercicio));
+      botoes.append(grupo);
+      linha.append(botoes);
+    }
+    linha.append(criarTabelaSeries(item, [], situacao));
+    return linha;
+  }
   const nota = criarNotaDoExercicio(item, situacao);
   const detalhes = document.createElement('div');
   detalhes.className = 'exercicio-linha';
@@ -419,6 +536,15 @@ function criarCartaoTreino(item) {
   linha.append(detalhes, nota.caixa);
 
   const anteriores = buscarSeriesAnteriores(item);
+  const sugestao = sugestaoDeProgressao(item, series, perfil.semana_atual);
+  if (sugestao) {
+    const aviso = document.createElement('p');
+    aviso.className = 'sugestao-carga';
+    aviso.textContent = t('Na semana {semana} você fez {topo} reps em todos os sets. Tente {carga} kg hoje.', {
+      semana: sugestao.semana, topo: sugestao.topo, carga: formatarCargaCampo(sugestao.sugerida)
+    });
+    linha.append(aviso);
+  }
   linha.append(criarTabelaSeries(item, anteriores, situacao));
 
   // As anotações por semana saíram: o que o aluno quer lembrar vai na Nota, que fica no exercício.
@@ -430,9 +556,53 @@ function criarCartaoTreino(item) {
   return linha;
 }
 
+// --- Bi-set e supersséries ---
+// Exercícios ligados pelo admin ("bi-set com o de cima") são feitos em sequência, sem descanso entre eles.
+// Na tela eles ganham uma barra lateral, uma letra (A, B...) e a explicação; o timer fica só no último do grupo.
+function marcarBisets(doDia) {
+  const cartoes = [...treino.children];
+  const grupos = [];
+  doDia.forEach((item, indice) => {
+    if (indice > 0 && item.junto_com_anterior) {
+      const ultimo = grupos[grupos.length - 1];
+      if (ultimo && ultimo[ultimo.length - 1] === indice - 1) {
+        ultimo.push(indice);
+      } else {
+        grupos.push([indice - 1, indice]);
+      }
+    }
+  });
+  grupos.forEach((grupo, numero) => {
+    const letra = String.fromCharCode(65 + numero);
+    const tipo = grupo.length === 2 ? t('Bi-set') : t('Supersérie');
+    grupo.forEach((indice, posicao) => {
+      const cartao = cartoes[indice];
+      cartao.classList.add('em-biset');
+      cartao.classList.toggle('biset-fim', posicao === grupo.length - 1);
+      const aviso = document.createElement('p');
+      aviso.className = 'biset-aviso';
+      aviso.textContent = posicao === 0
+        ? t('{tipo} {letra}: faça junto com o de baixo, sem descanso entre eles.', { tipo, letra })
+        : posicao === grupo.length - 1
+          ? t('{tipo} {letra}: logo depois do de cima. Descanse só depois deste.', { tipo, letra })
+          : t('{tipo} {letra}: logo depois do de cima, sem descanso.', { tipo, letra });
+      cartao.prepend(aviso);
+      // O descanso vem só depois do último exercício do grupo.
+      if (posicao < grupo.length - 1) {
+        cartao.querySelector('.botao-timer')?.remove();
+      }
+    });
+  });
+}
+
 // Duas telas: a lista de dias (nenhum dia aberto) ou o treino completo do dia escolhido.
 function desenharTreino() {
-  tituloSemana.textContent = t('Semana {n}', { n: perfil?.semana_atual ?? 1 });
+  const consulta = emConsulta();
+  tituloSemana.textContent = t('Semana {n}', { n: semanaExibida() });
+  // A seta da esquerda some na semana 1; a da direita só aparece numa semana antiga.
+  botaoSemanaAnterior.hidden = semanaExibida() <= 1;
+  botaoSemanaSeguinte.hidden = !consulta;
+  semanaCartao.classList.toggle('consultando', consulta);
 
   const dias = diasComTreino();
   // Se o dia aberto saiu da planilha, volta para a lista.
@@ -443,18 +613,23 @@ function desenharTreino() {
 
   desenharListaDias();
   atualizarResumo();
-  semanaCartao.hidden = dias.length === 0 || comDiaAberto;
-  botaoConcluirSemana.hidden = dias.length === 0;
+  // Numa semana antiga a lista aparece mesmo sem nada anotado, para dar para continuar andando pelas setas.
+  semanaCartao.hidden = (dias.length === 0 && !consulta && semanaExibida() <= 1) || comDiaAberto;
+  botaoConcluirSemana.hidden = dias.length === 0 || consulta;
   diaAberto.hidden = !comDiaAberto;
 
-  const doDia = comDiaAberto ? planilha.filter(item => item.dia_semana === diaAtivo) : [];
+  const doDia = !comDiaAberto ? []
+    : consulta ? exerciciosDaSemanaVista(diaAtivo)
+    : planilha.filter(item => item.dia_semana === diaAtivo);
   treino.replaceChildren(...doDia.map(criarCartaoTreino));
+  marcarBisets(doDia);
   totalDia.textContent = comDiaAberto ? quantosExercicios(doDia.length) : '';
-  tituloDia.textContent = comDiaAberto
-    ? t('Treino de {dia}', { dia: DIAS.find(dia => dia.numero === diaAtivo).completo })
-    : '';
+  const nomeDoDia = comDiaAberto ? DIAS.find(dia => dia.numero === diaAtivo).completo : '';
+  tituloDia.textContent = !comDiaAberto ? ''
+    : consulta ? t('{dia} da semana {n}', { dia: nomeDoDia, n: semanaVista })
+    : t('Treino de {dia}', { dia: nomeDoDia });
 
-  treinoVazio.hidden = dias.length > 0;
+  treinoVazio.hidden = dias.length > 0 || consulta;
   treinoVazio.textContent = perfil?.papel === 'admin'
     ? t('Sua planilha está vazia. Monte em Admin.')
     : t('Seu treino ainda não foi montado. Fale com o admin.');

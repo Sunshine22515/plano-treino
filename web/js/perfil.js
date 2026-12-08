@@ -50,7 +50,74 @@ function criarValorProgressao(percentual) {
   return valor;
 }
 
-// Um exercício dentro do grupo aberto: nome, progressão e a maior carga de cada semana.
+// Gráfico de linha da maior carga de cada semana. Uma série só, na cor do texto; grade discreta;
+// o último ponto leva o valor escrito e cada ponto mostra o peso ao passar o dedo ou o mouse.
+function criarGraficoEvolucao(linha) {
+  const pontos = linha.historico;
+  if (pontos.length < 2) {
+    return null;
+  }
+  const largura = 320;
+  const altura = 132;
+  const margem = { cima: 24, baixo: 22, esquerda: 12, direita: 12 };
+  const cargas = pontos.map(ponto => ponto.carga);
+  let menor = Math.min(...cargas);
+  let maior = Math.max(...cargas);
+  if (menor === maior) {
+    menor -= 1;
+    maior += 1;
+  }
+  const x = indice => margem.esquerda + (indice / (pontos.length - 1)) * (largura - margem.esquerda - margem.direita);
+  const y = carga => margem.cima + (1 - (carga - menor) / (maior - menor)) * (altura - margem.cima - margem.baixo);
+  const ns = 'http://www.w3.org/2000/svg';
+  const criar = (tag, atributos) => {
+    const elemento = document.createElementNS(ns, tag);
+    Object.entries(atributos).forEach(([nome, valor]) => elemento.setAttribute(nome, String(valor)));
+    return elemento;
+  };
+
+  const svg = criar('svg', { viewBox: `0 0 ${largura} ${altura}`, class: 'grafico-evolucao', role: 'img' });
+  svg.setAttribute('aria-label', t('Carga máxima por semana em {exercicio}: {valores}', {
+    exercicio: nomeExercicio(linha.exercicio),
+    valores: pontos.map(ponto => `S${ponto.semana} ${formatarCargaCampo(ponto.carga)} kg`).join(', ')
+  }));
+
+  // Grade discreta: só as linhas da menor e da maior carga. Os valores ficam nos pontos.
+  [menor, maior].forEach(valor => {
+    svg.append(criar('line', { x1: margem.esquerda, x2: largura - margem.direita, y1: y(valor), y2: y(valor), class: 'grafico-grade' }));
+  });
+
+  svg.append(criar('polyline', {
+    points: pontos.map((ponto, indice) => `${x(indice)},${y(ponto.carga)}`).join(' '),
+    class: 'grafico-linha'
+  }));
+
+  pontos.forEach((ponto, indice) => {
+    const grupo = criar('g', { class: 'grafico-ponto', tabindex: 0 });
+    const ultimo = indice === pontos.length - 1;
+    // Área de toque maior que o ponto, para acertar com o dedo.
+    grupo.append(criar('circle', { cx: x(indice), cy: y(ponto.carga), r: 14, class: 'grafico-alvo' }));
+    grupo.append(criar('circle', { cx: x(indice), cy: y(ponto.carga), r: ultimo ? 5 : 4, class: ultimo ? 'grafico-marca ultimo' : 'grafico-marca' }));
+    const dica = criar('title', {});
+    dica.textContent = t('Semana {n}: {carga} kg', { n: ponto.semana, carga: formatarCargaCampo(ponto.carga) });
+    grupo.append(dica);
+    // O último ponto leva o valor sempre visível, alinhado pela direita para não sair do gráfico.
+    const valor = criar('text', {
+      x: x(indice), y: y(ponto.carga) - 10,
+      class: ultimo ? 'grafico-valor fixo' : 'grafico-valor',
+      'text-anchor': ultimo ? 'end' : 'middle'
+    });
+    valor.textContent = `${formatarCargaCampo(ponto.carga)} kg`;
+    grupo.append(valor);
+    const semana = criar('text', { x: x(indice), y: altura - 4, class: 'grafico-eixo meio' });
+    semana.textContent = t('S{n}', { n: ponto.semana });
+    grupo.append(semana);
+    svg.append(grupo);
+  });
+  return svg;
+}
+
+// Um exercício dentro do grupo aberto: nome, progressão, gráfico, recorde e a maior carga de cada semana.
 function criarExercicioProgresso(linha) {
   const item = document.createElement('li');
   item.className = 'exercicio-progresso';
@@ -75,7 +142,13 @@ function criarExercicioProgresso(linha) {
     return passo;
   }));
 
-  item.append(topo, semanas);
+  const recorde = linha.historico.reduce((melhor, ponto) => (!melhor || ponto.carga > melhor.carga ? ponto : melhor), null);
+  const textoRecorde = document.createElement('p');
+  textoRecorde.className = 'recorde-exercicio';
+  textoRecorde.textContent = t('Recorde: {carga} kg na semana {n}', { carga: formatarCargaCampo(recorde.carga), n: recorde.semana });
+
+  const grafico = criarGraficoEvolucao(linha);
+  item.append(topo, ...(grafico ? [grafico] : []), textoRecorde, semanas);
   return item;
 }
 

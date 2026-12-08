@@ -22,7 +22,11 @@ function proximoVoltar() {
   if (abaAtiva !== 'treino') {
     return () => mostrarAba('treino');
   }
-  return diaAtivo === null ? null : () => botaoVoltarDias.click();
+  if (diaAtivo !== null) {
+    return () => botaoVoltarDias.click();
+  }
+  // Consultando uma semana antiga: o voltar leva de volta para a semana atual.
+  return semanaVista === null ? null : () => irParaSemana(null);
 }
 
 function voltarUmaTela() {

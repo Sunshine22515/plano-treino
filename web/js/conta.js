@@ -35,6 +35,26 @@ async function carregarDados(idUsuario) {
     return;
   }
   const erro = dadosPerfil.error || plano.error || historico.error || seriesFeitas.error;
+  // Sem internet: abre com a última cópia guardada no celular, mais os sets que ainda estão na fila.
+  const copia = erro && eErroDeRede(erro) ? lerCopia(idUsuario) : null;
+  if (copia) {
+    perfil = copia.perfil;
+    planilha = copia.planilha;
+    registros = copia.registros;
+    series = copia.series;
+    notas = copia.notas;
+    lerFila().forEach(dados => {
+      series = [...series.filter(serie => chaveDaSerie(serie) !== chaveDaSerie(dados)), { ...dados, id: `fila:${chaveDaSerie(dados)}` }];
+    });
+    nomeUsuario.textContent = perfil.usuario;
+    botaoAbaAdmin.hidden = perfil.papel !== 'admin';
+    mostrarAba('treino');
+    desenharTreino();
+    desenharProgresso();
+    atualizarAvisoDaFila();
+    mostrarAviso(t('Sem internet: mostrando o treino guardado no celular. O que você anotar é enviado quando a conexão voltar.'));
+    return;
+  }
   if (erro) {
     mostrarAviso(mensagemDoErro(erro));
     return;
@@ -58,6 +78,10 @@ async function carregarDados(idUsuario) {
   mostrarAba('treino');
   desenharTreino();
   desenharProgresso();
+  guardarCopia();
+  atualizarAvisoDaFila();
+  // Sets anotados sem internet numa visita anterior vão agora para o banco.
+  enviarFila();
 }
 
 function mostrarTelas() {
@@ -82,7 +106,10 @@ function limparDados() {
   notas = [];
   notasAlvo = [];
   configuracoesAlvo = [];
+  modelos = [];
+  seriesDeTodos = [];
   diaAtivo = null;
+  semanaVista = null;
   exerciciosPersonalizados = [];
   fecharDescanso();
   botaoAbaAdmin.hidden = true;

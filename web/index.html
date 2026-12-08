@@ -108,13 +108,23 @@
       <!-- Primeiro a lista de dias. O treino de um dia só abre quando o aluno toca nele. -->
       <div id="semana-cartao">
         <div class="semana-topo">
-          <h2 id="titulo-semana" class="titulo-pagina"></h2>
+          <!-- As setas andam pelas semanas já feitas, só para consulta; a semana atual é a única que se anota. -->
+          <div class="semana-navegar">
+            <button type="button" id="semana-anterior" class="botao-semana" aria-label="Ver a semana anterior">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <h2 id="titulo-semana" class="titulo-pagina"></h2>
+            <button type="button" id="semana-seguinte" class="botao-semana" aria-label="Ver a semana seguinte">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
           <p id="resumo-feitos" class="semana-andamento"></p>
           <div id="pontos-semana" class="pontos-semana" aria-hidden="true"></div>
         </div>
         <ul id="dias-treino" class="lista-dias" aria-label="Dias de treino"></ul>
         <button type="button" id="concluir-semana" class="adicionar largura-total" hidden>Concluir semana</button>
       </div>
+      <p id="aviso-fila" class="aviso-fila" role="status" hidden></p>
       <p id="treino-vazio" class="vazio" hidden></p>
 
       <div id="dia-aberto" hidden>
@@ -169,6 +179,15 @@
     </section>
 
     <div id="aba-admin" class="colunas" hidden>
+      <!-- Visão geral: quem treinou esta semana, quem está parado e quem bateu recorde. Tocar abre a planilha do aluno. -->
+      <section class="painel painel-alunos" aria-labelledby="titulo-alunos">
+        <div class="painel-topo">
+          <h2 id="titulo-alunos">Seus alunos</h2>
+          <span id="resumo-alunos" class="total"></span>
+        </div>
+        <ul id="lista-alunos" class="lista-alunos"></ul>
+      </section>
+
       <section class="painel" aria-labelledby="titulo-admin">
         <h2 id="titulo-admin">Planilha do usuário</h2>
         <label class="busca-rotulo" for="admin-usuario">Usuário</label>
@@ -177,6 +196,42 @@
         <div id="dias-admin" class="grupos" role="group" aria-label="Dia da semana da planilha"></div>
         <p id="admin-vazio" class="vazio" hidden>Nenhum exercício neste dia. Adicione da lista.</p>
         <ul id="admin-plano" class="lista"></ul>
+
+        <!-- Atalhos para montar planilhas rápido: copiar um dia, copiar de outro aluno e usar modelos. -->
+        <details class="atalhos-planilha">
+          <summary>Copiar treinos e modelos</summary>
+          <div class="atalho">
+            <label class="busca-rotulo" for="copiar-dia-destino">Copiar os exercícios deste dia para</label>
+            <div class="atalho-linha">
+              <select id="copiar-dia-destino" class="busca"></select>
+              <button type="button" id="copiar-dia">Copiar dia</button>
+            </div>
+          </div>
+          <div class="atalho">
+            <label class="busca-rotulo" for="copiar-de-aluno">Copiar a planilha inteira de outro aluno</label>
+            <div class="atalho-linha">
+              <select id="copiar-de-aluno" class="busca"></select>
+              <button type="button" id="copiar-aluno">Copiar</button>
+            </div>
+          </div>
+          <div class="atalho">
+            <label class="busca-rotulo" for="modelo-escolhido">Modelos</label>
+            <div class="atalho-linha">
+              <select id="modelo-escolhido" class="busca"></select>
+              <button type="button" id="aplicar-modelo">Aplicar</button>
+            </div>
+            <button type="button" id="apagar-modelo" class="botao-texto botao-discreto">Apagar este modelo</button>
+          </div>
+          <div class="atalho">
+            <label class="busca-rotulo" for="nome-modelo">Salvar a planilha deste aluno como modelo</label>
+            <div class="atalho-linha">
+              <input type="text" id="nome-modelo" class="busca" maxlength="60" placeholder="Ex.: Hipertrofia 4x" autocomplete="off">
+              <button type="button" id="salvar-modelo">Salvar</button>
+            </div>
+          </div>
+          <p class="nota-tabela">Copiar só acrescenta: o que o aluno já tem fica como está.</p>
+        </details>
+
         <h3 class="subtitulo">Progresso</h3>
         <p id="admin-progresso-vazio" class="vazio" hidden>Este usuário ainda não tem registros.</p>
         <div id="admin-progresso" class="tabela-rolavel" tabindex="0" role="region" aria-label="Progresso do usuário"></div>
@@ -257,7 +312,7 @@
       <div class="config-grupo">
         <h3 class="subtitulo">Sobre</h3>
         <dl class="config-sobre">
-          <dt>Versão</dt><dd>0.8.3</dd>
+          <dt>Versão</dt><dd>0.9.0</dd>
           <dt>Fotos de execução</dt><dd>Free Exercise DB, domínio público</dd>
           <dt>Código</dt><dd><a href="https://github.com/Sunshine22515/plano-treino" target="_blank" rel="noopener">github.com/Sunshine22515/plano-treino</a></dd>
         </dl>
@@ -293,7 +348,7 @@
     </nav>
   </main>
 
-  <footer class="rodape">v0.8.3</footer>
+  <footer class="rodape">v0.9.0</footer>
 
   <!-- Janela com as fotos que mostram a execução do exercício. -->
   <dialog id="janela-demonstracao" class="janela" aria-labelledby="demonstracao-titulo">
@@ -310,7 +365,8 @@
     <p class="janela-credito">Fotos: Free Exercise DB, domínio público.</p>
   </dialog>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
+  <!-- supabase-js 2.118.0 guardado dentro do app, para ele abrir mesmo sem internet. -->
+  <script src="vendor/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK"></script>
   <script src="config.js"></script>
   <!-- A ordem importa: cada arquivo usa o que os anteriores definiram. -->
   <script src="js/idioma.js"></script>
@@ -321,10 +377,13 @@
   <script src="js/elementos.js"></script>
   <script src="js/estado.js"></script>
   <script src="js/utilidades.js"></script>
+  <script src="js/offline.js"></script>
+  <script src="js/progressao.js"></script>
   <script src="js/descanso.js"></script>
   <script src="js/treino.js"></script>
   <script src="js/perfil.js"></script>
   <script src="js/admin.js"></script>
+  <script src="js/atalhos.js"></script>
   <script src="js/conta.js"></script>
   <script src="js/configuracoes.js"></script>
   <script src="js/navegacao.js"></script>
