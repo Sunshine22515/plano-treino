@@ -1,0 +1,4 @@
+# A biblioteca do Supabase em web/vendor é verificada pelo hash (integrity) no index.html.
+# Qualquer byte diferente, como trocar a quebra de linha LF por CRLF no Windows, quebra essa verificação
+# e o app não abre. Por isso o Git guarda e entrega esses arquivos exatamente como estão.
+web/vendor/** -text
