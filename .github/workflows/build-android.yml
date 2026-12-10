@@ -43,9 +43,44 @@ jobs:
           --iconBackgroundColor '#0c0c0e' --iconBackgroundColorDark '#0c0c0e'
           --splashBackgroundColor '#0c0c0e' --splashBackgroundColorDark '#0c0c0e'
 
+      # O Capacitor cria o projeto sempre com a versão 1. O Android usa o versionCode para saber qual é a mais nova,
+      # e o número desta execução do GitHub só cresce. O grep faz o build parar se o modelo do Capacitor mudar.
+      - name: Numerar a versão
+        run: |
+          versao=$(node -p "require('./package.json').version")
+          arquivo=android/app/build.gradle
+          sed -i "s/versionCode 1\$/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"${versao}\"/" "$arquivo"
+          grep -q "versionCode ${GITHUB_RUN_NUMBER}\$" "$arquivo"
+          grep -q "versionName \"${versao}\"" "$arquivo"
+
       - name: Compilar o .apk
         working-directory: android
         run: ./gradlew assembleDebug
+
+      # Sem isto, cada execução assinaria com uma chave nova, e o Android recusaria atualizar por cima.
+      # A chave vem de ferramentas/criar-chave.ps1; certificado.txt é a impressão digital pública dela.
+      - name: Assinar com a chave do app
+        env:
+          ANDROID_CHAVE: ${{ secrets.ANDROID_CHAVE }}
+          ANDROID_SENHA: ${{ secrets.ANDROID_SENHA }}
+        run: |
+          if [ -z "$ANDROID_CHAVE" ] || [ -z "$ANDROID_SENHA" ]; then
+            echo "::error::Falta a chave de assinatura nos segredos. Rode ferramentas/criar-chave.ps1."
+            exit 1
+          fi
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          chave="$RUNNER_TEMP/chave.p12"
+          trap 'rm -f "$chave"' EXIT
+          printf '%s' "$ANDROID_CHAVE" | base64 -di > "$chave"
+          assinador=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$assinador" sign --ks "$chave" --ks-type PKCS12 --ks-key-alias planotreino --ks-pass env:ANDROID_SENHA "$apk"
+          digital=$("$assinador" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)
+          esperada=$(tr -d '[:space:]' < ferramentas/certificado.txt)
+          if [ "$digital" != "$esperada" ]; then
+            echo "::error::O .apk foi assinado com uma chave diferente da esperada."
+            exit 1
+          fi
+          echo "Assinado com a chave do app: $digital"
 
       - name: Guardar o .apk para download
         uses: actions/upload-artifact@v7
