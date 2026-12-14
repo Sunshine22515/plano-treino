@@ -1,2 +1,5 @@
 .Deixar o design mais simples
-.Esperar a semana de treino ser concluída para que o record seja mostrad
+.Esperar a semana de treino ser concluída para que o record seja mostrado
+.Dar uma vista no relatório tendo em conta o esqueleto mandado pelo professor
+.Revisar a segurança da App, colocar verificação por email e revisão de cookies
+.Colocar entrada por utilização do email. assim podendo redefinir a senha caso esquecido.
